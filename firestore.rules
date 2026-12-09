@@ -1,0 +1,125 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global Hardened Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(ownerId) {
+      return isSignedIn() && request.auth.uid == ownerId;
+    }
+
+    function isValidPartnerProfile(data, partnerId) {
+      return data.keys().hasAll(['uid', 'fullName', 'role', 'phone', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'fullName', 'clinicName', 'role', 'phone', 'email', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && data.uid == request.auth.uid
+        && data.uid == partnerId
+        && data.fullName is string
+        && data.fullName.size() >= 2
+        && data.fullName.size() <= 100
+        && (!('clinicName' in data) || (data.clinicName is string && data.clinicName.size() <= 140))
+        && data.role in ['doctor', 'clinic']
+        && data.phone is string
+        && data.phone.size() >= 7
+        && data.phone.size() <= 20
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 160
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedEstimate(data, partnerId) {
+      return data.keys().hasAll(['ownerId', 'model', 'patientLabel', 'itemCount', 'totalMrp', 'totalB2b', 'margin', 'summaryText', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'model', 'patientLabel', 'itemCount', 'totalMrp', 'totalB2b', 'margin', 'summaryText', 'createdAt'])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == partnerId
+        && data.model in ['doctor', 'clinic']
+        && data.patientLabel is string
+        && data.patientLabel.size() >= 1
+        && data.patientLabel.size() <= 100
+        && data.itemCount is int
+        && data.itemCount >= 1
+        && data.itemCount <= 100
+        && data.totalMrp is number
+        && data.totalMrp >= 0
+        && data.totalB2b is number
+        && data.totalB2b >= 0
+        && data.margin is number
+        && data.summaryText is string
+        && data.summaryText.size() >= 1
+        && data.summaryText.size() <= 2000
+        && data.createdAt is timestamp;
+    }
+
+    // Connectivity probe document
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow list, write: if false;
+    }
+
+    // Private Partner Profiles (PII isolated per UID)
+    match /partners/{partnerId} {
+      allow get: if isValidId(partnerId) && isOwner(partnerId);
+      allow list: if isSignedIn() && existing().uid == request.auth.uid;
+
+      allow create: if isValidId(partnerId)
+        && isOwner(partnerId)
+        && isValidPartnerProfile(incoming(), partnerId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(partnerId)
+        && isOwner(partnerId)
+        && isValidPartnerProfile(incoming(), partnerId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'clinicName', 'phone', 'role', 'updatedAt'])
+        );
+
+      allow delete: if false;
+
+      // Saved B2B Estimates Subcollection (Master Gate)
+      match /estimates/{estimateId} {
+        allow get: if isValidId(partnerId) && isValidId(estimateId) && isOwner(partnerId);
+        allow list: if isOwner(partnerId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(partnerId)
+          && isValidId(estimateId)
+          && isOwner(partnerId)
+          && isValidSavedEstimate(incoming(), partnerId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/partners/$(partnerId));
+
+        allow update: if false;
+
+        allow delete: if isValidId(partnerId)
+          && isValidId(estimateId)
+          && isOwner(partnerId)
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

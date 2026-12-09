@@ -1,0 +1,121 @@
+{
+  "entities": {
+    "PartnerProfile": {
+      "title": "PartnerProfile",
+      "description": "Authenticated B2B diagnostic partner profile (doctor or clinic) stored privately under their UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the partner."
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Partner full name."
+        },
+        "clinicName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 140,
+          "description": "Optional clinic or diagnostic center name."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["doctor", "clinic"],
+          "description": "Partner account tier determining default B2B rate slab."
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 20,
+          "description": "Partner contact phone number."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160,
+          "description": "Partner verified email address."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["uid", "fullName", "role", "phone", "email", "createdAt", "updatedAt"]
+    },
+    "SavedEstimate": {
+      "title": "SavedEstimate",
+      "description": "Saved B2B diagnostic test quotation generated in the partner calculator.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owning partner UID."
+        },
+        "model": {
+          "type": "string",
+          "enum": ["doctor", "clinic"],
+          "description": "Rate model applied to the estimate."
+        },
+        "patientLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Patient or reference label."
+        },
+        "itemCount": {
+          "type": "integer",
+          "description": "Number of tests or packages included."
+        },
+        "totalMrp": {
+          "type": "number",
+          "description": "Total retail MRP in INR."
+        },
+        "totalB2b": {
+          "type": "number",
+          "description": "Total partner B2B rate in INR."
+        },
+        "margin": {
+          "type": "number",
+          "description": "Computed partner margin (MRP - B2B)."
+        },
+        "summaryText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Formatted quotation summary."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["ownerId", "model", "patientLabel", "itemCount", "totalMrp", "totalB2b", "margin", "summaryText", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/partners/{partnerId}": {
+      "schema": { "$ref": "#/entities/PartnerProfile" },
+      "description": "Private partner profile documents keyed by Firebase Auth UID."
+    },
+    "/partners/{partnerId}/estimates/{estimateId}": {
+      "schema": { "$ref": "#/entities/SavedEstimate" },
+      "description": "Partner-owned saved B2B calculator estimates."
+    }
+  }
+}
